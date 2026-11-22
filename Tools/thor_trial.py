@@ -14,7 +14,7 @@ Run it on the robot, in the ROS 2 environment, with the driver ([6]) and the MCP
   3. waits until Nav2 is active, /map has come and a camera frame has come,
   4. clears /objects (what find_something and object_mapper found in the last trial),
   5. starts the MCAP recorder (record.launch.py: the camera always, the lidar clouds with --lidar),
-  6. runs Tools/llm_host.py --auto --done_tool with the fixed limits (--ctx 16384, --minutes 5, --max_calls 60
+  6. runs Tools/llm_host.py --auto --done_tool with the fixed limits (--ctx 65536, --minutes 5, --max_calls 60
      unless given): the agent ends the task itself with done(success, summary), or the limits end it,
   7. waits for the last /map, then stops the recorder, Nav2 and the cameras it started,
   8. asks for the result (success, or the failure type of THOR_TESTS.md),
@@ -300,7 +300,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--minutes", type=float, default=5.0)
     ap.add_argument("--max_calls", type=int, default=60)
-    ap.add_argument("--ctx", type=int, default=16384, help="fixed in THOR_TESTS.md (the 8B needs it on the Orin NX)")
+    ap.add_argument("--ctx", type=int, default=65536, help="fixed in THOR_TESTS.md (fits the 9B on the Orin NX)")
     ap.add_argument("--task_id", default="", help="the task's id in Tools/agent_tasks.yaml, for trial.json")
     ap.add_argument("--criterion", default="", help="the task's success criterion, for trial.json")
     ap.add_argument("--root", default=os.path.join(REPO, "logs", "thor"))

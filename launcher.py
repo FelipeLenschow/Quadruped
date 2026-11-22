@@ -1433,8 +1433,8 @@ def run_cli_menu():
         model_def = "qwen3vl-2b-gpu" if IS_ROBOT else "qwen3.8:27b"
         url = input("MCP server [http://127.0.0.1:8765/mcp]: ").strip() or "http://127.0.0.1:8765/mcp"
         model = ask_ollama_model(model_def)
-        # Fixed for all models and set-ups (THOR_TESTS.md): the 8B needs it on the Orin NX.
-        ctx = input("Context tokens [16384]: ").strip() or "16384"
+        # Fixed for all models and set-ups (THOR_TESTS.md): the 9B fits it on the Orin NX.
+        ctx = input("Context tokens [65536]: ").strip() or "65536"
         # The agent thinks before each step (slower); the watcher during walks never does (mcp_server _watch).
         think = input("Let the agent think first (slower)? [y/N]: ").lower().strip() == "y"
         task = ask_agent_task()

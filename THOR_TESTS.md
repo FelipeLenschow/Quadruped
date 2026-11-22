@@ -40,7 +40,7 @@ model sizes), so big dense models are slow.
       with the camera; `go_to_place` only for the last steps up to a thing found in a photo.
 - [ ] **Vision model = agent model.** With launcher [A] this is already so. With `llm_host.py` started by hand, set
       `mcp.vlm_model` to the agent's model and `mcp.vlm_ctx` to its `--ctx`, or Ollama loads a second model.
-- [ ] **Limits:** `--ctx 16384` (the 8B needs it on the Orin NX), the same `--compact_at` (0.75), and for the ladder the same
+- [ ] **Limits:** `--ctx 65536` (`qwen3.5:9b`: 7.7 GB in Ollama, fits on the Orin NX), the same `--compact_at` (0.75), and for the ladder the same
       `--minutes` and `--max_calls` (for example 5 min, 60 calls).
 - [ ] **No operator answers:** `--auto`.
 - [ ] **The agent ends the task itself:** `--done_tool` (`thor_trial.py` sets it). The model gets one more tool,
@@ -59,7 +59,7 @@ python3 Tools/thor_trial.py <task>_<model>_<n> "<task prompt>" --model <model>
 ```
 
 It clears `/objects`, records an MCAP (camera, `/map`, `/tf`, `/plan`, `/objects`, `/cmd_vel`, `/robot_state`;
-`--lidar` adds the clouds), runs `llm_host.py --auto --done_tool --ctx 16384 --minutes 5 --max_calls 60` (other
+`--lidar` adds the clouds), runs `llm_host.py --auto --done_tool --ctx 65536 --minutes 5 --max_calls 60` (other
 limits for a demo: `--minutes 0 --max_calls 200`), shows how the run ended (`done` with the agent's own success and
 summary, or the time or call limit), starts the videos in the background (`video.log`) and asks for the real result
 while they are made. `trial.json` keeps both: the
