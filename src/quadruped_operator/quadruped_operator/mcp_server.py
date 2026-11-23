@@ -74,8 +74,8 @@ radians/degrees, counter-clockwise, 0 along the map's x axis. Call skill('walk')
 done and report the result. A human with a joystick or the phone app can always take over. The tricks are harmless dog
 poses for fun: sniff points the nose at an object, pee_left / pee_right lift a hind leg beside it (nothing is
 released), wiggle wags the body. Move with the map, find with the camera: every walk through the building (out of a
-room, along a corridor, through an opening, to a turn) is go_to_map_place, to a place on see_map's drawing. The photo
-is for finding: what is there, which way a corridor goes, the sign or room you look for. go_to_place is only the last
+room, along a corridor, through an opening, to a turn) is go_to_map_place, to a place on see_map's drawing, by its
+mark's number when it has one. The photo is for finding: what is there, which way a corridor goes, the sign or room you look for. go_to_place is only the last
 steps up to a thing you found in a photo (a sign, a room's door, an object). For a trick at a thing: find_something by
 its name, then visit the x, y that it gives. move is not for going somewhere. After each walk, call look and see_map
 together: the photo shows what is there, the map shows where the corridors and openings go, also beside and behind
@@ -1835,10 +1835,14 @@ TOOLS = [
     # The whole way in one walk, unlike go_to_place's 4 m: a point on the map is where it is, a floor point near the
     # camera's horizon is not (go_to_place's "middle of the corridor" was 9.6 m off, new_qwen3-8-27b_20).
     ("go_to_map_place", "How to walk through the building: to a place on the map, a doorway, a corridor or an "
-     "opening (also beside or behind you), an unexplored edge, the start, or a thing find_something found. Describe "
-     "it as it looks on see_map's drawing, or give a mark's number. It finds it on the map and walks the whole way "
+     "opening (also beside or behind you), an unexplored edge, the start, or a thing find_something found. Give "
+     "its mark's number when a mark is there; words, as the place looks on see_map's drawing, only for a place "
+     "with no mark. It finds it on the map and walks the whole way "
      "there with Nav2, however far. Look when there. Needs walk first.",
-     schema({"where": {"type": "string", "description": "the place on the map, in words, or a mark's number"},
+     # A mark's number first: the 9B saw the corridor as marks 3 and 4, then asked for it in words, and the vision
+     # model put it in the lab (new_qwen3-5-9b_18).
+     schema({"where": {"type": "string", "description": "a mark's number, or the place in words when no mark is "
+                                                         "there"},
              "task": TASK}, ["where"])),
     ("go_to", "Walk to a point on the map with Nav2, avoiding obstacles. Blocks until there.",
      schema({"x": {"type": "number"}, "y": {"type": "number"},
