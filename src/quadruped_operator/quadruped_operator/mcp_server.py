@@ -675,6 +675,12 @@ class Robot(Node):
             mk.update(n=n, x=round(mk["x"], 2), y=round(mk["y"], 2), distance_m=round(math.hypot(dx, dy), 1),
                       bearing_deg=round(math.degrees(math.atan2(math.sin(b), math.cos(b)))))
             mk["direction"] = direction(mk["bearing_deg"])
+            # Under the robot (the start, before it walks): its bearing is noise. The start mark said -25 deg,
+            # "ahead-right", and the 9B asked for "the corridor going ahead (ahead-right from current position)"; the
+            # vision model put it in the lab, not at the corridor's marks 3 and 4 (new_qwen3-5-9b_18).
+            if mk["distance_m"] < float(self.cfg.get("mark_here_m", 0.3)):
+                del mk["bearing_deg"]
+                mk["direction"] = "here"
         # As far out as the marks and the mapped floor go, so the whole known map shows while it is small.
         info = g.info
         cells = np.asarray(g.data, np.int8).reshape(info.height, info.width)
@@ -724,7 +730,8 @@ class Robot(Node):
         image = base64.b64encode(data).decode()
         # "mark 3" or "#3" anywhere, or the number alone: the 27B wrote "the large unexplored area to the upper right,
         # mark 3", the vision model then pointed into grey 13.5 m away, not at mark 3 (3.6 m; new_qwen3-8-27b_20).
-        number = (re.search(r"(?:\bmark\s*(?:number\s*)?|#)(\d+)\b", where, re.I)
+        # "marks 3 and 4": the first (the 9B saw the corridor as marks 3 and 4, new_qwen3-5-9b_18).
+        number = (re.search(r"(?:\bmarks?\s*(?:number\s*)?|#)(\d+)\b", where, re.I)
                   or re.fullmatch(r"(?:the\s+)?(?:number\s*)?(\d+)", where, re.I))
         if number:
             if self.shown_marks is None:
