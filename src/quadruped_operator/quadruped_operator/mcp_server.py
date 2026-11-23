@@ -367,9 +367,8 @@ class Robot(Node):
         # them again.
         self.start = None
         self.trail = []
-        # The marks the last see_map showed ({n: mark}), for go_to_map_place's "mark N": its own view is newer, and
-        # the same number can be another place there (/map grew, or SLAM moved; new_qwen3-8-27b_33).
-        self.shown_marks = None
+        # Every mark given a number in this run (_numbered): a mark keeps its number while it stays about in place.
+        self.mark_book = []
         self.create_timer(0.5, self._track)
         self.cmd_pub = self.create_publisher(Twist, "/cmd_vel/llm", 10)
         self.skill_client = self.create_client(Skill, "/skill")
@@ -401,7 +400,7 @@ class Robot(Node):
         self.visits = {k: v for k, v in self.visits.items() if k in ids}
 
     def _clear_cb(self, msg):
-        self.start, self.trail, self.shown_marks = None, [], None
+        self.start, self.trail, self.mark_book = None, [], []
         self.open_grid = None  # a new trial's SLAM starts a new map (and map_open with it)
         if self.found:
             self.found = []
@@ -651,7 +650,6 @@ class Robot(Node):
         if p is None or p[3] != "map":
             return text(f"robot position on the map unknown ({self.map_error}): is navigation running?", True)
         data, out, _ = self._map_view(g, p)
-        self.shown_marks = {mk["n"]: mk for mk in out["marks"]}
         return {"content": [{"type": "image", "data": base64.b64encode(data).decode(), "mimeType": "image/jpeg"},
                             {"type": "text", "text": json.dumps(out)}], "isError": False}
 
@@ -669,10 +667,11 @@ class Robot(Node):
             marks.append({"kind": "thing", "label": o["label"], "x": o["x"], "y": o["y"]})
         for f in frontiers:
             marks.append({"kind": "unexplored", "x": f["x"], "y": f["y"], "size_m": f["size_m"]})
-        for n, mk in enumerate(marks, 1):
+        self._numbered(marks)
+        for mk in marks:
             dx, dy = mk["x"] - p[0], mk["y"] - p[1]
             b = math.atan2(dy, dx) - p[2]
-            mk.update(n=n, x=round(mk["x"], 2), y=round(mk["y"], 2), distance_m=round(math.hypot(dx, dy), 1),
+            mk.update(x=round(mk["x"], 2), y=round(mk["y"], 2), distance_m=round(math.hypot(dx, dy), 1),
                       bearing_deg=round(math.degrees(math.atan2(math.sin(b), math.cos(b)))))
             mk["direction"] = direction(mk["bearing_deg"])
             # Under the robot (the start, before it walks): its bearing is noise. The start mark said -25 deg,
@@ -705,12 +704,36 @@ class Robot(Node):
         # two long answers (54 s), as its marks moved between calls (new_qwen3-8-27b_20).
         out = {"view": f"the robot is the red arrow at the centre; up is the way it faces now, not north: the drawing "
                        f"turns with the robot, so after a turn the marks are elsewhere (their direction says where: "
-                       f"behind means you passed it); "
+                       f"behind means you passed it); each mark keeps its number while it is there; "
                        f"{2 * radius:.0f} m across",
                "explored_m2": explored, "marks": marks}
         if not frontiers:
             out["note"] = "no unexplored edges: the map is closed"
         return data, out, (radius, size)
+
+    def _numbered(self, marks):
+        """Each mark's n: the start 1; another its number from before (mark_book) when one of its kind (a thing: and
+        label) was within mark_match_m, else a new one. Numbered again on each call, the marks after a walk were
+        other places: the 9B asked for "mark 3 (ahead, according to the earlier map view)", that number from before
+        the walk, and walked back 1 m toward the lab (new_qwen3-5-9b_19). A mark that is gone keeps its number
+        unused."""
+        near = float(self.cfg.get("mark_match_m", 1.0))
+        taken = set()
+        for mk in marks:
+            if mk["kind"] == "start":
+                mk["n"] = 1
+                continue
+            same = [b for b in self.mark_book if b["kind"] == mk["kind"] and b.get("label") == mk.get("label")
+                    and b["n"] not in taken and math.hypot(b["x"] - mk["x"], b["y"] - mk["y"]) <= near]
+            if same:
+                b = min(same, key=lambda b: math.hypot(b["x"] - mk["x"], b["y"] - mk["y"]))
+                b.update(x=mk["x"], y=mk["y"])
+            else:
+                b = {"n": max([1] + [b["n"] for b in self.mark_book]) + 1, "kind": mk["kind"],
+                     "label": mk.get("label"), "x": mk["x"], "y": mk["y"]}
+                self.mark_book.append(b)
+            mk["n"] = b["n"]
+            taken.add(b["n"])
 
     def go_to_map_place(self, where, task=""):
         """The vision model's point for `where` on see_map's drawing (its own call, as go_to_place's: the agent's own
@@ -734,13 +757,12 @@ class Robot(Node):
         number = (re.search(r"(?:\bmarks?\s*(?:number\s*)?|#)(\d+)\b", where, re.I)
                   or re.fullmatch(r"(?:the\s+)?(?:number\s*)?(\d+)", where, re.I))
         if number:
-            if self.shown_marks is None:
-                return text("no marks yet: call see_map, then give a mark's number from it", True)
-            mk = self.shown_marks.get(int(number.group(1)))
+            # The marks now (numbers kept from see_map's, _numbered): a mark that has moved a little is where it is now.
+            mk = next((mk for mk in view["marks"] if mk["n"] == int(number.group(1))), None)
             if mk is None:
-                last = max(self.shown_marks, default=0)
-                return text(f"no mark {number.group(1)} in your last see_map (marks 1 to {last}): call see_map again",
-                            True)
+                now = ", ".join(str(mk["n"]) for mk in view["marks"])
+                return text(f"no mark {number.group(1)} now (that edge is explored, or gone from the map); the marks "
+                            f"now: {now}; call see_map to see them", True)
             gx, gy = mk["x"], mk["y"]
             m = size / 2.0 / radius  # its point in the drawing, for the person
             c, s_ = math.cos(p[2]), math.sin(p[2])
