@@ -46,6 +46,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 
 from quadruped_common.config_loader import load_config
 from quadruped_common.map_files import FREE, OCCUPIED, origin_yaw, trinary
+from quadruped_common.paths import config as config_path
 from quadruped_interfaces.srv import Skill
 from quadruped_perception.camera_lidar_check import pixel_ray, project, xyz
 from quadruped_perception.lidar_filter import rotation
@@ -1587,6 +1588,11 @@ class Robot(Node):
         goal.pose.header.frame_id = "map"
         goal.pose.pose.position.x, goal.pose.pose.position.y = x, y
         goal.pose.pose.orientation.z, goal.pose.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+        # Nav2's default tree without Spin, Wait and BackUp (config/nav_to_pose_agent.xml says why); Jazzy's
+        # BT.CPP 4 only, so on Humble the default tree.
+        tree = self.cfg.get("nav_tree", "nav_to_pose_agent.xml")
+        if tree and os.environ.get("ROS_DISTRO", "humble") != "humble":
+            goal.behavior_tree = config_path(tree)
         sent = self.nav.send_goal_async(goal)
         if not self.wait(sent, 5.0) or not sent.result().accepted:
             return text("Nav2 refused the goal", True)

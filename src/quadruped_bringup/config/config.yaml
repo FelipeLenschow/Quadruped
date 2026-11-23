@@ -223,6 +223,8 @@ object_mapper:
 #   way). facing: a second point in the same photo, placed the same way, to face on arrival; without it, the most open
 #   way on /map within 90 deg of the way it walked (rays to the first wall, at most open_ray_m; unknown at half).
 #   At most place_max_m toward the point in one call (go_to_place's tool text says 4 m: change both together).
+#   nav_tree: the Nav2 behavior tree for its walks (in this folder; "" for Nav2's default): no spin, wait or backup, so a
+#   goal with no plan fails in seconds, the robot still facing the way it walked. Jazzy only (Humble: the default).
 #   vlm_check: find_something's and go_to_place's prompts let the vision model answer "none", and find_something's
 #   box is cut out and shown to it alone to confirm (false: the old prompts, which always give a box).
 #   locate: a box in look's last photo to a map point, from object_mapper's cloud, floor_z, floor_margin and
@@ -239,6 +241,7 @@ mcp:
   camera: front
   image_width: 640
   goal_timeout: 120
+  nav_tree: nav_to_pose_agent.xml
   approach: 0.6
   stand_room_m: 0.3      # the watcher's walk-up: where it stands has this much room to the nearest wall
   visit_radius: 1.0
