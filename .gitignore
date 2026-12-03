@@ -75,3 +75,6 @@ lio_bag/
 
 # object_detector: downloaded weights, text encoder and TensorRT engines (built per machine)
 models/
+
+# Joint zero corrections of one robot (calibrate_joints, launcher [T] -> 3): they stay on that robot.
+src/quadruped_bringup/config/joint_calibration.yaml

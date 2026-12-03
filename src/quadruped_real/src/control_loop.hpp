@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <future>
 #include <thread>
@@ -35,6 +36,8 @@ struct LoopConfig {
   // 0 turns a limit off.
   int motor_temp_warn_c = 68, motor_temp_lie_c = 74;  // config.yaml's; the firmware cuts a motor at 79 C
   int battery_warn_pct = 15, battery_lie_pct = 0;
+  // joint_calibration.yaml, SDK order: q_true = q_motor - joint_offset (rad).
+  std::array<double, 12> joint_offset{};
 };
 
 // The thread that owns the robot: LowState in, controller step, LowCmd out. With a reserved core it runs

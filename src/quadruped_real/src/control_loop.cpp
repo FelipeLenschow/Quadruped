@@ -320,7 +320,7 @@ qc::RawState ControlLoop::raw_state(Snapshot& snap) {
   raw.scan = std::move(scan_);
   scan_.reset();
   for (int j = 0; j < 12; ++j) {
-    raw.q[j] = s.motor_state()[kSdkToRos[j]].q();
+    raw.q[j] = s.motor_state()[kSdkToRos[j]].q() - cfg_.joint_offset[kSdkToRos[j]];
     raw.dq[j] = s.motor_state()[kSdkToRos[j]].dq();
   }
   const auto& imu = s.imu_state();
@@ -423,7 +423,7 @@ void ControlLoop::send(const Eigen::Matrix<float, 12, 1>& targets) {
   const double max_torque = ctl.safety().active_max_torque();
   for (int i = 0; i < 12; ++i) {
     auto& m = low_cmd_.motor_cmd()[i];
-    m.q() = targets[kRosToSdk[i]];
+    m.q() = static_cast<float>(targets[kRosToSdk[i]] + cfg_.joint_offset[i]);
     m.dq() = 0.0f;
     m.tau() = 0.0f;
     if (max_torque <= 0.1) {

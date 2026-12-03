@@ -47,7 +47,7 @@ function(sdk_executable name)
 endfunction()
 
 sdk_executable(real_driver src/main.cpp src/paths.cpp src/realtime.cpp src/robot_io.cpp src/control_loop.cpp
-               src/driver_node.cpp src/json.cpp)
+               src/driver_node.cpp src/json.cpp src/joint_calibration.cpp)
 ament_target_dependencies(real_driver std_msgs sensor_msgs nav_msgs geometry_msgs tf2_ros)
 
 sdk_executable(real_sensors src/real_sensors.cpp src/paths.cpp)
@@ -56,7 +56,9 @@ ament_target_dependencies(real_sensors sensor_msgs geometry_msgs tf2_ros)
 sdk_executable(go2_camera src/go2_camera.cpp src/paths.cpp)
 ament_target_dependencies(go2_camera sensor_msgs)
 
-sdk_executable(test_joints src/test_joints.cpp src/paths.cpp src/robot_io.cpp)
+sdk_executable(test_joints src/test_joints.cpp src/paths.cpp src/robot_io.cpp src/joint_calibration.cpp)
+
+sdk_executable(calibrate_joints src/calibrate_joints.cpp src/paths.cpp src/robot_io.cpp src/joint_calibration.cpp)
 
 # mock_go2 (a MuJoCo Go2 on the SDK's topics, for running real_driver on a PC) needs MuJoCo's C library, which
 # the mujoco Python wheel carries. Skipped where it is not installed.

@@ -10,6 +10,7 @@
 #include <rclcpp/utilities.hpp>
 
 #include "config_loader.hpp"
+#include "joint_calibration.hpp"
 #include "robot_io.hpp"
 
 using namespace quadruped_real;
@@ -17,15 +18,8 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
-// Go2 URDF limits, SDK order: FR, FL, RR, RL; hip, thigh, calf each.
-const double kLimits[12][2] = {
-    {-1.0472, 1.0472}, {-1.5708, 3.4907}, {-2.7227, -0.83776},  // FR
-    {-1.0472, 1.0472}, {-1.5708, 3.4907}, {-2.7227, -0.83776},  // FL
-    {-1.0472, 1.0472}, {-0.5236, 4.5379}, {-2.7227, -0.83776},  // RR
-    {-1.0472, 1.0472}, {-0.5236, 4.5379}, {-2.7227, -0.83776},  // RL
-};
-const char* kNames[12] = {"FR_hip", "FR_thigh", "FR_calf", "FL_hip", "FL_thigh", "FL_calf",
-                          "RR_hip", "RR_thigh", "RR_calf", "RL_hip", "RL_thigh", "RL_calf"};
+const auto& kLimits = kGo2Limits;
+const auto& kNames = kGo2JointNames;
 constexpr double kInterpolationS = 5.0;
 constexpr double kFrequency = 0.25;
 
@@ -51,6 +45,16 @@ int main(int argc, char** argv) {
             << std::string(50, '=') << std::endl;
   std::cout << "Initializing SDK and waiting for LowState to capture initial pose..." << std::endl;
 
+  JointCalibration cal;
+  try {
+    cal = load_joint_calibration(Paths::find());
+  } catch (const std::exception& e) {
+    std::cerr << "[Calibration] " << e.what() << std::endl;
+    return 1;
+  }
+  std::cout << (cal.loaded ? "Joint calibration: " + cal.path + " (" + cal.date + ")" : "No joint calibration: motor zeros.")
+            << std::endl;
+
   unsetenv("CYCLONEDDS_URI");
   RobotIO io;
   try {
@@ -64,7 +68,7 @@ int main(int argc, char** argv) {
   while (!io.take(state, seq)) std::this_thread::sleep_for(std::chrono::milliseconds(100));
   double initial[12], center[12];
   for (int i = 0; i < 12; ++i) {
-    initial[i] = state.motor_state()[i].q();
+    initial[i] = state.motor_state()[i].q() - cal.offset[i];  // all angles here are calibrated ones
     center[i] = kLimits[i][0] + 0.5 * (min_pct + max_pct) * (kLimits[i][1] - kLimits[i][0]);
   }
 
@@ -88,7 +92,7 @@ int main(int argc, char** argv) {
           q = kLimits[i][0] + pct * (kLimits[i][1] - kLimits[i][0]);
         }
         auto& mc = cmd.motor_cmd()[i];
-        mc.q() = static_cast<float>(q);
+        mc.q() = static_cast<float>(q + cal.offset[i]);
         mc.dq() = 0.0f;
         mc.kp() = 45.0f;
         mc.kd() = 1.0f;

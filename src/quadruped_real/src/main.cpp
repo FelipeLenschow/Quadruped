@@ -1,6 +1,7 @@
 // The real Go2's driver. The control loop (LowState in, controller step, LowCmd out) runs alone on the
 // reserved core at SCHED_FIFO with the SDK's DDS threads; ROS, policy loading and the operator's console run
 // on the other cores and reach the loop only through its mailboxes.
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -11,6 +12,7 @@
 #include "config_loader.hpp"
 #include "control_loop.hpp"
 #include "driver_node.hpp"
+#include "joint_calibration.hpp"
 #include "realtime.hpp"
 
 using namespace quadruped_real;
@@ -57,6 +59,14 @@ int main(int argc, char** argv) {
   lc.motor_temp_lie_c = get<int>(config["safety"], "motor_temp_lie_c", lc.motor_temp_lie_c);
   lc.battery_warn_pct = get<int>(config["safety"], "battery_warn_pct", lc.battery_warn_pct);
   lc.battery_lie_pct = get<int>(config["safety"], "battery_lie_pct", lc.battery_lie_pct);
+  JointCalibration joint_cal;
+  try {
+    joint_cal = load_joint_calibration(paths);
+  } catch (const std::exception& e) {
+    std::cerr << "[RealDriver] Joint calibration: " << e.what() << std::endl;
+    return 1;
+  }
+  lc.joint_offset = joint_cal.offset;
 
   CommandBox commands;
   SnapshotBox snapshots;
@@ -76,6 +86,18 @@ int main(int argc, char** argv) {
   if (core) {
     if (lock_err.empty()) RCLCPP_INFO(node->get_logger(), "[RealDriver] Memory locked in RAM: swapping cannot stall the loop.");
     else RCLCPP_WARN(node->get_logger(), "[RealDriver] %s", lock_err.c_str());
+  }
+  if (joint_cal.loaded) {
+    std::string list;
+    char buf[48];
+    for (int i = 0; i < 12; ++i) {
+      std::snprintf(buf, sizeof buf, "%s%s %+.2f", i ? ", " : "", kGo2JointNames[i], joint_cal.offset[i] * 180.0 / M_PI);
+      list += buf;
+    }
+    RCLCPP_INFO(node->get_logger(), "[RealDriver] Joint calibration of %s (deg): %s", joint_cal.date.c_str(), list.c_str());
+  } else {
+    RCLCPP_WARN(node->get_logger(), "[RealDriver] No joint calibration (%s): the motors' own zeros are used.",
+                joint_cal.path.c_str());
   }
   RCLCPP_INFO(node->get_logger(), "[RealDriver] Contact threshold: %.0f counts above each foot's offset (start %.0f, %s).",
               lc.contact_threshold, lc.fsr_bias,

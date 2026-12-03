@@ -782,7 +782,7 @@ def run_cli_menu():
         print("  [7] Evaluate Policy (MuJoCo)")
         print("  " + "-" * 45)
         print("  [C] Console")
-        print("  [T] Test Joints (Real Robot)")
+        print("  [T] Hardware Tools (telemetry, joint tester, joint calibration)")
         print("  " + "-" * 45)
         print("  --- ROS 2 Tools ---")
         print("  [N] Navigation (SLAM + Nav2 + rviz)")
@@ -802,7 +802,7 @@ def run_cli_menu():
         print("  [X] Evaluate Policy (REQUIRES DOCKER OR PY3.10)")
         print("  " + "-" * 45)
         print("  [X] Console (REQUIRES DOCKER OR PY3.10)")
-        print("  [X] Test Joints (Real Robot) (REQUIRES DOCKER OR PY3.10)")
+        print("  [X] Hardware Tools (REQUIRES DOCKER OR PY3.10)")
         print("  " + "-" * 45)
         print("  --- ROS 2 Tools ---")
         print("  [X] Navigation (REQUIRES DOCKER OR PY3.10)")
@@ -865,9 +865,12 @@ def run_cli_menu():
         print("\n--- Hardware Tools ---")
         print("  [1] Telemetry Only (Real Driver, No Policy)")
         print("  [2] Joint Tester (Sine Wave Oscillation)")
-        hw_choice = input("Enter choice [1-2] (default 1): ").strip() or "1"
+        print("  [3] Joint Calibration (move each joint to its stops by hand)")
+        hw_choice = input("Enter choice [1-3] (default 1): ").strip() or "1"
         if hw_choice == "2":
             action = "test_joints"
+        elif hw_choice == "3":
+            action = "calibrate_joints"
         else:
             action = "real_telemetry"
             
@@ -904,7 +907,7 @@ def run_cli_menu():
             print(f"\n[WARNING] Last action '{action}' is not available in Docker. Switching to MuJoCo.")
             action = "mujoco"
         
-        if not IS_DOCKER and action in ["mujoco", "gazebo", "real_deploy", "real_telemetry", "mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "test_joints", "mcap_record", "mcap_replay_rosbag", "mcap_replay_interactive", "teleop_keyboard", "teleop_joy", "teleop_sweep", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "agent_trial"]:
+        if not IS_DOCKER and action in ["mujoco", "gazebo", "real_deploy", "real_telemetry", "mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "test_joints", "calibrate_joints", "mcap_record", "mcap_replay_rosbag", "mcap_replay_interactive", "teleop_keyboard", "teleop_joy", "teleop_sweep", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "agent_trial"]:
             if sys.version_info[:2] != (3, 10):
                 print(f"\n[ERROR] Last action '{action}' requires Python 3.10 or Docker. Aborting.")
                 sys.exit(1)
@@ -965,7 +968,7 @@ def run_cli_menu():
     
     # teleop_sweep is not in this list on purpose: it asks for the checkpoint the robot is running,
     # only to file the report under it later. sweep_report reads that back from the recording.
-    if action not in ["mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "teleop", "teleop_keyboard", "teleop_joy", "sweep_report", "test_joints", "real_telemetry", "plotjuggler", "mcap", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "llm_agent"]:
+    if action not in ["mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "teleop", "teleop_keyboard", "teleop_joy", "sweep_report", "test_joints", "calibrate_joints", "real_telemetry", "plotjuggler", "mcap", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "llm_agent"]:
         modules = sorted([d for d in os.listdir(TASKS_DIR) if os.path.isdir(os.path.join(TASKS_DIR, d))])
         # Simple and WalkTheseWays (cut from unitree_rl_lab) live here so their logs sit alongside
         # the others (the eval viewer and the checkpoint list both read them in place), but they
@@ -1029,7 +1032,7 @@ def run_cli_menu():
     all_ckpts.sort(reverse=True)
     selected_ckpt = None
 
-    if action not in ["teleop", "teleop_keyboard", "teleop_joy", "sweep_report", "mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "test_joints", "real_telemetry", "plotjuggler", "mcap", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "llm_agent"]:
+    if action not in ["teleop", "teleop_keyboard", "teleop_joy", "sweep_report", "mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "test_joints", "calibrate_joints", "real_telemetry", "plotjuggler", "mcap", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "llm_agent"]:
         print("\nSelect Trained Checkpoint (Agent):")
         if action == "train":
             print("  [0] Train from Scratch (None)")
@@ -1756,7 +1759,7 @@ def main():
             cmd.append("--headless")
         subprocess.run(cmd, env=env, cwd=module_path)
 
-    elif action in ("eval_policy", "mujoco", "gazebo", "isaac_sim", "real_deploy", "real_telemetry", "mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "teleop_keyboard", "teleop_joy", "teleop_sweep", "sweep_report", "test_joints", "plotjuggler", "mcap_record", "mcap_replay_rosbag", "mcap_replay_interactive", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "llm_agent", "agent_trial"):
+    elif action in ("eval_policy", "mujoco", "gazebo", "isaac_sim", "real_deploy", "real_telemetry", "mujoco_twin", "gazebo_twin", "rviz", "foxglove", "console", "teleop_keyboard", "teleop_joy", "teleop_sweep", "sweep_report", "test_joints", "calibrate_joints", "plotjuggler", "mcap_record", "mcap_replay_rosbag", "mcap_replay_interactive", "rqt_graph", "tf2_tree", "nav", "lio", "cameras", "discovery_server", "llm_agent", "agent_trial"):
         # Unified Driver Pipeline
         isaac_python = os.path.expanduser("~/env_isaacsim/bin/python")
         sys_python = sys.executable
@@ -1818,8 +1821,8 @@ def main():
             bridge_script = os.path.abspath(os.path.join("Tools", "sweep_report.py"))
             cmd = [sys_python, bridge_script] + list(sweep_opts.get("recordings", []))
 
-        elif action == "test_joints":
-            cmd = ros2_run("quadruped_real", "test_joints")
+        elif action in ("test_joints", "calibrate_joints"):
+            cmd = ros2_run("quadruped_real", action)
             sdk_iface = sdk_network_interface()
             if sdk_iface:
                 cmd.append(f"--interface={sdk_iface}")
