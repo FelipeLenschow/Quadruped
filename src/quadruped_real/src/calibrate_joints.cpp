@@ -160,13 +160,18 @@ int main(int argc, char** argv) {
   std::array<Tracker, 12> trackers;
   std::mutex mutex;
   std::atomic<bool> running{true};
-  // Zero torque: no position term (PosStopF); with --kd a little damping against the hand, else no velocity term.
+  // Zero torque with finite values only: tau = kp*(q - q_m) + kd*(dq - dq_m) + tau_ff = 0 with kp = kd = tau_ff = 0
+  // (--kd adds a little damping against the hand). The Go2 does not obey PosStopF / VelStopF (stopped_low_cmd):
+  // with them the motors kept the last command, the real_driver's emergency damping.
   std::thread loop([&] {
     LowCmd cmd = stopped_low_cmd();
     for (int i = 0; i < 12; ++i) {
-      if (kd <= 0.0) continue;
-      cmd.motor_cmd()[i].dq() = 0.0f;
-      cmd.motor_cmd()[i].kd() = static_cast<float>(kd);
+      auto& mc = cmd.motor_cmd()[i];
+      mc.q() = 0.0f;
+      mc.dq() = 0.0f;
+      mc.kp() = 0.0f;
+      mc.kd() = static_cast<float>(std::max(kd, 0.0));
+      mc.tau() = 0.0f;
     }
     LowState s;
     uint64_t s_seq = seq;
