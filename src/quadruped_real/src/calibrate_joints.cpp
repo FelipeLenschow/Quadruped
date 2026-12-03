@@ -39,8 +39,13 @@ struct Tracker {
   std::array<float, kMedian> window{};
   int count = 0, next = 0;
   double now = 0.0, lo = 1e9, hi = -1e9;
+  double tau_peak = 0.0, dq = 0.0;  // |tau_est| peak of about the last 0.5 s (Nm); joint speed (rad/s)
+  int mode = -1;                    // motor_state.mode as the robot reports it
 
-  void add(float q) {
+  void add(float q, float tau, float speed, int motor_mode) {
+    tau_peak = std::max(tau_peak * 0.996, static_cast<double>(std::abs(tau)));
+    dq = speed;
+    mode = motor_mode;
     window[next] = q;
     next = (next + 1) % kMedian;
     count = std::min(count + 1, kMedian);
@@ -73,11 +78,14 @@ std::string status(const Tracker& t, int i, double tol) {
 void draw(const std::array<Tracker, 12>& tr, double tol) {
   std::string out = "\033[2J\033[H";
   out += "JOINT CALIBRATION - move each joint by hand to BOTH stops, one joint at a time, any order.\n";
-  out += "Push gently: stop when you feel the stop. Press ENTER when all joints show OK.\n\n";
+  out += "Push gently: stop when you feel the stop. Press ENTER when all joints show OK.\n";
+  out += "tau: the motor's own torque, peak of the last 0.5 s. Near 0 while you move a joint: the motor is free,\n"
+         "and what you feel is the gearbox. It grows against the motion: the motor damps (our commands do not arrive).\n\n";
   char line[200];
-  std::snprintf(line, sizeof line, "%-9s %8s %8s %8s %8s  %s\n", "joint", "now", "min", "max", "span", "status");
+  std::snprintf(line, sizeof line, "%-9s %8s %8s %8s %8s %6s %6s %4s  %s\n", "joint", "now", "min", "max", "span", "dq",
+                "tau", "mode", "status");
   out += line;
-  std::snprintf(line, sizeof line, "%-9s %8s %8s %8s %8s\n", "", "deg", "deg", "deg", "/nominal");
+  std::snprintf(line, sizeof line, "%-9s %8s %8s %8s %8s %6s %6s\n", "", "deg", "deg", "deg", "/nominal", "rad/s", "Nm");
   out += line;
   int ok = 0;
   for (int i = 0; i < 12; ++i) {
@@ -87,8 +95,9 @@ void draw(const std::array<Tracker, 12>& tr, double tol) {
     std::snprintf(span, sizeof span, "%3.0f/%-3.0f", have ? deg(t.hi - t.lo) : 0.0, deg(nominal_span(i)));
     const std::string st = status(t, i, tol);
     if (st.rfind("OK", 0) == 0) ++ok;
-    std::snprintf(line, sizeof line, "%-9s %8.1f %8.1f %8.1f %8s  %s\n", kGo2JointNames[i], have ? deg(t.now) : 0.0,
-                  have ? deg(t.lo) : 0.0, have ? deg(t.hi) : 0.0, span, st.c_str());
+    std::snprintf(line, sizeof line, "%-9s %8.1f %8.1f %8.1f %8s %6.2f %6.2f %4d  %s\n", kGo2JointNames[i],
+                  have ? deg(t.now) : 0.0, have ? deg(t.lo) : 0.0, have ? deg(t.hi) : 0.0, span, t.dq, t.tau_peak,
+                  t.mode, st.c_str());
     out += line;
     if (i % 3 == 2) out += "\n";
   }
@@ -165,7 +174,10 @@ int main(int argc, char** argv) {
     while (running) {
       if (io.take(s, s_seq)) {
         std::lock_guard<std::mutex> lock(mutex);
-        for (int i = 0; i < 12; ++i) trackers[i].add(s.motor_state()[i].q());
+        for (int i = 0; i < 12; ++i) {
+          const auto& m = s.motor_state()[i];
+          trackers[i].add(m.q(), m.tau_est(), m.dq(), m.mode());
+        }
       }
       io.write(cmd);
       next += std::chrono::milliseconds(2);
