@@ -12,11 +12,16 @@ export ROS_DOMAIN_ID=42
 
 
 
-sudo ip route add default via 192.168.123.40 dev eth0
+sudo ip route add default via 192.168.123.40 dev enP8p1s0
+
+# Orin on the MobiLink Wi-Fi (NetworkManager connection MobiLink, 192.168.50.219; ssh go2). The robot's
+# AP (cachorro, 10.42.0.1) is off while it is on MobiLink; back to the AP: sudo nmcli con up cachorro
+# The wired connection (unitree-static) keeps 192.168.123.18 only, never-default: that cable is also the
+# internal link to the Go2, so a lab address or a default route on it sends the Wi-Fi replies into the robot.
 
 
-# Thor: set for good by NetworkManager (enP2p1s0, 10.13.3.19). Orin:
-sudo ip addr add 10.13.3.18/24 dev eth0
+# Thor: set for good by NetworkManager (enP2p1s0, 10.13.3.19). Orin (enP8p1s0 on JetPack 5.1.8, eth0 before):
+sudo ip addr add 10.13.3.18/24 dev enP8p1s0
 sudo ip route add default via 10.13.3.254
 sudo rm -f /etc/resolv.conf
 echo "nameserver 192.146.156.1" | sudo tee /etc/resolv.conf
