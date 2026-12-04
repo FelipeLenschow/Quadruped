@@ -87,8 +87,8 @@ lidar_fan:
   cloud_timeout_s: 0.5
   timeout_s: 0.5
 
-# Real Go2 L1 lidar mount on the base (real_sensors). Gazebo uses the URDF's. lidar_level finds roll and
-# pitch from the floor and keeps yaw. The yaw is ~120 deg about the lidar's own axis off the URDF's radar
+# Real Go2 head lidar (the L1, now an L2 in its place) mount on the base (real_sensors). Gazebo uses the
+# URDF's. lidar_level finds roll and pitch from the floor and keeps yaw. The yaw is ~120 deg about the lidar's own axis off the URDF's radar
 # frame, measured by aligning the clouds before and after a straight 1.3 m walk against odometry.
 # Roll and pitch corrected by 1.73 deg on 2026-11-18: the floor plane from the lidar against the IMU's level,
 # standing, in two headings 180 deg apart (the part that turns with the robot is the floor's slope, 0.4 deg).
@@ -107,7 +107,12 @@ real_lidar:
   # On this firmware only the L1 IMU's gyro is real (it matches the body IMU to 0.044 rad/s). Its acceleration
   # keeps z at ~9.8 and y at ~0 whatever the pose, while x climbs ~0.6 m/s^2 per second (lying, nose up 90 deg
   # and on its side: x 4.1, 10.3, 16.3), and its orientation turned 28 deg for a 90 deg tilt. So /lidar/imu is
-  # the L1's gyro turned into the body's axes, with the body IMU's accelerometer (rt/lowstate).
+  # the lidar's gyro turned into the body's axes, with the body IMU's accelerometer (rt/lowstate): imu_accel body.
+  # The L2 (in the L1's place since 2026-12, same rt/utlidar topics; its gyro matches the body's too) may have a
+  # real accelerometer: lidar_imu_calib tells, from /lidar/imu_raw, and prints the three lines below to use it.
+  imu_accel: body            # body | lidar
+  imu_acc_R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]  # imu_accel lidar: its accelerometer axes into its gyro's
+  imu_acc_scale: 1.0         # imu_accel lidar: to m/s^2
   # point_lio_go2.yaml's extrinsic repeats xyz and rpy: change both together.
 
 # Cameras (camera_bridge), one entry each. Every camera <name> publishes

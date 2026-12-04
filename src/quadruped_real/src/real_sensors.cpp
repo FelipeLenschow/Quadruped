@@ -1,8 +1,11 @@
-// Real Go2 sensors to ROS 2: the L1 lidar cloud and IMU from Unitree's DDS, on this machine's clock.
+// Real Go2 sensors to ROS 2: the head lidar's cloud and IMU (L1, or the L2 that replaced it on the same
+// rt/utlidar topics) from Unitree's DDS, on this machine's clock.
 //
 // Both keep the robot's own stamps, shifted by one offset onto this clock (RobotClock), so Point-LIO sees the
-// cloud and IMU on the same timeline. /lidar/imu is the L1's gyro with the body IMU's accelerometer (the L1's
-// own is not real), both in the body's axes.
+// cloud and IMU on the same timeline. /lidar/imu is the lidar's gyro in the body's axes, with the body IMU's
+// accelerometer (real_lidar.imu_accel: body; the L1's own is not real) or the lidar's own (imu_accel: lidar,
+// turned by imu_acc_R and scaled by imu_acc_scale). /lidar/imu_raw is the lidar's IMU as it arrives, in its own
+// axes, for lidar_imu_calib.
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -113,6 +116,7 @@ class RealSensors : public rclcpp::Node {
 
     cloud_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>("/lidar/points", 5);
     imu_pub_ = create_publisher<sensor_msgs::msg::Imu>("/lidar/imu", 200);
+    imu_raw_pub_ = create_publisher<sensor_msgs::msg::Imu>("/lidar/imu_raw", 200);
 
     const YAML::Node lidar = config["real_lidar"];
     const Mount mount{triple(lidar ? lidar["xyz"] : YAML::Node(), kRadarMount.xyz),
@@ -127,13 +131,24 @@ class RealSensors : public rclcpp::Node {
         (*body_box_)(i, 1) = box[axes[i]][1].as<double>();
       }
     }
+    const std::string accel = get<std::string>(lidar, "imu_accel", "body");
+    lidar_acc_ = accel == "lidar";
+    if (!lidar_acc_ && accel != "body")
+      RCLCPP_WARN(get_logger(), "real_lidar.imu_accel '%s' is not body or lidar: body used", accel.c_str());
+    imu_acc_r_.setIdentity();
+    const YAML::Node acc_r = lidar ? lidar["imu_acc_R"] : YAML::Node();
+    if (acc_r && acc_r.IsSequence() && acc_r.size() == 3)
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) imu_acc_r_(i, j) = acc_r[i][j].as<double>();
+    imu_acc_scale_ = get<double>(lidar, "imu_acc_scale", 1.0);
     mount_t_ = Eigen::Vector3d(mount.xyz[0], mount.xyz[1], mount.xyz[2]);
     // The L1's gyro reads in the cloud's axes; turned into the body's, Point-LIO's world starts upright.
     mount_r_ = matrix(mount.rpy);
     tf_ = std::make_unique<tf2_ros::StaticTransformBroadcaster>(*this);
     tf_->sendTransform(transform(base_frame_, "radar", mount));
-    RCLCPP_INFO(get_logger(), "lidar mount xyz %s rpy %s, range offset %.3f m", list(mount.xyz).c_str(),
-                list(mount.rpy).c_str(), range_offset_);
+    RCLCPP_INFO(get_logger(), "lidar mount xyz %s rpy %s, range offset %.3f m, /lidar/imu accelerometer: %s",
+                list(mount.xyz).c_str(), list(mount.rpy).c_str(), range_offset_,
+                lidar_acc_ ? "the lidar's (imu_acc_R, imu_acc_scale)" : "the body IMU's");
 
     if (!flag(args, "--no_switch_on")) {
       switch_.reset(new unitree::robot::ChannelPublisher<DdsString>(kLidarSwitchTopic));
@@ -171,18 +186,34 @@ class RealSensors : public rclcpp::Node {
   }
 
   void on_imu(const DdsImu& m) {
+    const auto& w = m.angular_velocity();
+    const auto& a = m.linear_acceleration();
+    const auto stamp = clock_.stamp(m.header(), "imu");
+    sensor_msgs::msg::Imu raw;
+    raw.header.stamp = stamp;
+    raw.header.frame_id = frame_;
+    raw.orientation_covariance[0] = -1.0;
+    raw.angular_velocity.x = w.x();
+    raw.angular_velocity.y = w.y();
+    raw.angular_velocity.z = w.z();
+    raw.linear_acceleration.x = a.x();
+    raw.linear_acceleration.y = a.y();
+    raw.linear_acceleration.z = a.z();
+    imu_raw_pub_->publish(raw);
+
     std::optional<Eigen::Vector3d> acc;
-    {
+    if (lidar_acc_) {
+      acc = imu_acc_scale_ * (mount_r_ * (imu_acc_r_ * Eigen::Vector3d(a.x(), a.y(), a.z())));
+    } else {
       std::lock_guard<std::mutex> lock(acc_mutex_);
       acc = body_acc_;
     }
     if (!acc) return;
     ++imu_count_;
     sensor_msgs::msg::Imu msg;
-    msg.header.stamp = clock_.stamp(m.header(), "imu");
+    msg.header.stamp = stamp;
     msg.header.frame_id = base_frame_;
     msg.orientation_covariance[0] = -1.0;
-    const auto& w = m.angular_velocity();
     const Eigen::Vector3d gyro = mount_r_ * Eigen::Vector3d(w.x(), w.y(), w.z());
     msg.angular_velocity.x = gyro.x();
     msg.angular_velocity.y = gyro.y();
@@ -236,7 +267,7 @@ class RealSensors : public rclcpp::Node {
       warned_imu_ = true;
       RCLCPP_WARN(get_logger(), "no lidar IMU samples (Point-LIO needs them)");
     }
-    if (!have_acc) {
+    if (!have_acc && !lidar_acc_) {
       if (!warned_acc_) {
         warned_acc_ = true;
         RCLCPP_WARN(get_logger(), "no %s: /lidar/imu waits for the body accelerometer", kLowStateTopic);
@@ -348,13 +379,15 @@ class RealSensors : public rclcpp::Node {
 
   RobotClock clock_;
   std::string frame_, base_frame_;
-  double range_offset_ = 0.0;
+  double range_offset_ = 0.0, imu_acc_scale_ = 1.0;
+  bool lidar_acc_ = false;
+  Eigen::Matrix3d imu_acc_r_;  // the lidar's accelerometer axes into its gyro's
   std::optional<Eigen::Matrix<double, 3, 2>> body_box_;
   Eigen::Matrix3d mount_r_;
   Eigen::Vector3d mount_t_;
 
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_pub_;
-  rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_pub_, imu_raw_pub_;
   std::unique_ptr<tf2_ros::StaticTransformBroadcaster> tf_;
   rclcpp::TimerBase::SharedPtr watch_timer_, report_timer_;
 
