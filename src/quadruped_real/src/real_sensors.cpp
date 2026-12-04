@@ -248,7 +248,11 @@ class RealSensors : public rclcpp::Node {
       stale_ = true;
       RCLCPP_WARN(get_logger(), "no lidar cloud for %.0f s", kStaleS);
     }
-    if (switch_ && last_cloud_ < 0.0 && now - last_switch_ > 1.0) {
+    // ON until the first cloud, and again every second while the cloud is stale: the L2's cloud stopped for
+    // 10-35 s at a time and came back only for a few seconds (2026-12-04, robot standing).
+    if (switch_ && (last_cloud_ < 0.0 || stale_) && now - last_switch_ > 1.0) {
+      if (stale_ && !switched_on_stale_) RCLCPP_INFO(get_logger(), "cloud stale: sending ON to %s again", kLidarSwitchTopic);
+      switched_on_stale_ = stale_;
       last_switch_ = now;
       DdsString on;
       on.data("ON");
@@ -400,7 +404,8 @@ class RealSensors : public rclcpp::Node {
   std::optional<Eigen::Vector3d> body_acc_;
   std::atomic<long> imu_count_{0};
   double last_cloud_ = -1.0, last_switch_ = 0.0, gap_ = 1e9;
-  bool stale_ = false, warned_imu_ = false, warned_acc_ = false, imu_reported_ = false, warned_format_ = false;
+  bool stale_ = false, warned_imu_ = false, warned_acc_ = false, imu_reported_ = false, warned_format_ = false,
+       switched_on_stale_ = false;
 };
 
 }  // namespace
